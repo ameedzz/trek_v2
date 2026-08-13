@@ -1,0 +1,67 @@
+version: '3.9'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: trek-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: trekv2
+      MYSQL_USER: ${DB_USERNAME:-trekuser}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-trekpass}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - trek-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: trek-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/trekv2?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      DB_USERNAME: ${DB_USERNAME:-trekuser}
+      DB_PASSWORD: ${DB_PASSWORD:-trekpass}
+      JWT_SECRET: ${JWT_SECRET:-TrekV2SuperSecretKeyForJWTTokenGenerationThatIsLongEnough2024}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION:-604800000}
+      CACHE_SIZE: ${CACHE_SIZE:-100}
+      REDDIT_CLIENT_ID: ${REDDIT_CLIENT_ID:-}
+      REDDIT_CLIENT_SECRET: ${REDDIT_CLIENT_SECRET:-}
+    ports:
+      - "8080:8080"
+    networks:
+      - trek-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: trek-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+    networks:
+      - trek-net
+
+volumes:
+  mysql_data:
+
+networks:
+  trek-net:
+    driver: bridge
